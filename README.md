@@ -1,53 +1,34 @@
-# ZNode
+# ZNode — 3D Industrial Factory Floor Model
 
-Real-time industrial machine telemetry monitoring, anomaly detection, incident lifecycle management, energy loss estimation, and Scope 2 carbon emissions tracking with a 2D/3D React dashboard and Python telemetry simulator.
+An interactive 3D factory floor model built with **Three.js** (`@react-three/fiber` and `@react-three/drei`), depicting an enclosed industrial production hall with three modeled machine stations, overhead MEP infrastructure, dynamic status beacons, and real-time floor/energy views.
 
-## Overview
+## 3D Scene Highlights
 
-ZNode ingests machine telemetry over HTTP, validates payloads against machine-specific operating rules, detects power/thermal anomalies against rolling baselines, tracks incidents through acknowledgment and fix verification, computes financial loss and carbon emissions, persists state in SQLite, and streams batched updates to the frontend over Socket.IO.
+### Factory Hall Architecture (`frontend/src/components/FactoryRoom.jsx`)
+- **Enclosed Industrial Bay (`380 × 640 × 248`)**:
+  - Concrete shop floor with expansion joints, yellow safety aisle lanes, and a live **BRIGHT / DARK** floor surface toggle.
+  - Dado-trimmed side and rear walls, clerestory side windows, structural steel I-columns, roof girders/purlins, ceiling skylights, and open south loading bays over an exterior apron.
+- **Overhead MEP & Piping**:
+  - Galvanized sheet-metal HVAC trunk and cross-branch ductwork with supply diffuser cones.
+  - High-level overhead stainless steel pipe runs and gridded high-bay lighting fixtures.
+  - Floor-level manifold piping and spherical pipe joints linking the three machine bays.
 
-### Monitored Machines (`config/machines.js`)
+### 3D Machine Stations
+| Station | Machine Type | Scene Position | Scale | Modeled Details |
+|---------|--------------|----------------|-------|-----------------|
+| **M1** | CNC Machine | `[-118, 0, 88]` | `2.5×` | Main housing with translucent viewing window, side electrical cabinet, operator console, base plate, yellow safety guard ring, `M1` nameplate, and overhead status beacon |
+| **M2** | Furnace | `[0, 0, -168]` | `2.75×` | Stepped cylindrical plinth, glowing furnace chamber, top exhaust stack, base plate, yellow safety guard ring, `M2` nameplate, and overhead status beacon |
+| **M3** | Rotary Kiln | `[132, 0, 96]` | `2.6×` | Horizontal cylindrical kiln drum on three support piers with intake/discharge end housings, base plate, yellow safety guard ring, `M3` nameplate, and overhead status beacon |
 
-| ID | Type | Energy Source | Allowed Operating States |
-|----|------|---------------|--------------------------|
-| `M1` | `CNC` | `ELECTRIC` | `IDLE`, `ACTIVE_CUTTING`, `SETUP`, `MAINTENANCE`, `COOLDOWN` |
-| `M2` | `FURNACE` | `DIESEL` | `IDLE`, `ACTIVE_BURN`, `SETUP`, `MAINTENANCE`, `COOLDOWN` |
-| `M3` | `KILN` | `COAL` | `IDLE`, `ACTIVE_BURN`, `SETUP`, `MAINTENANCE`, `COOLDOWN` |
+### Lighting, Camera & Interactivity (`frontend/src/components/Scene3D.jsx`)
+- **Lighting & Tone Mapping**: ACES Filmic tone mapping (`exposure: 0.95`), hemisphere light, ambient fill, and shadow-casting directional lighting (`2048×2048` shadow map).
+- **Camera Controls**: Bounded `OrbitControls` centered inside the hall (`target: [0, 0, -100]`, `minDistance: 40`, `maxDistance: 380`) with constrained polar and azimuth angles so rotation and zoom stay inside the factory interior.
+- **Interactive Machine Selection & Status Beacons**: Clicking any 3D machine opens its details panel. Each machine's overhead emissive beacon globe and point light change color and glow intensity based on state (`#22c55e` green normal, `#f59e0b` amber warning/open, `#ef4444` red acknowledged, `#3b82f6` blue verifying).
+- **Floor & Dashboard Views**: Toggle between the **3D** factory scene and **2D** floor plan (`Today`), alongside `Analytics` and `Savings` tabs.
 
-## Project Structure
+## Viewing the 3D Model
 
-```text
-├── config/             # Machine registry and productive state definitions
-├── controllers/        # Express handlers for telemetry and incidents
-├── db/                 # SQLite persistence and startup bootstrap (better-sqlite3)
-├── engine/             # Baseline store, anomaly, incident, metrics, and carbon engines
-├── frontend/           # Vite + React + Three.js (@react-three/fiber) dashboard
-├── middleware/         # Joi request validation middleware
-├── schema/             # Telemetry Phase 1 Joi and JSON schemas
-├── services/           # Pipeline orchestrator, Socket.IO broadcaster, runtime context
-├── simulator/          # Python telemetry simulator with degradation/failure schedules
-├── tests/              # Jest unit and integration test suites
-└── server.js           # Express + Socket.IO entry point
-```
-
-## Prerequisites
-
-- **Node.js** and **npm**
-- **Python 3** and `pip` (optional, for running the telemetry simulator)
-
-## Getting Started
-
-### 1. Backend Server
-
-```bash
-npm install
-cp .env.example .env
-npm start
-```
-
-The backend runs on `http://localhost:3000` by default (configurable via `PORT` in `.env`, with `DB_PATH` defaulting to `znode.db` and `DEMO_MODE=true` available for shorter settling/verification windows).
-
-### 2. Frontend Dashboard
+### Open the 3D Scene (Frontend)
 
 ```bash
 cd frontend
@@ -56,42 +37,21 @@ cp .env.example .env
 npm run dev
 ```
 
-The Vite dev server runs on `http://localhost:5173` and connects to `VITE_BACKEND_URL` (`http://localhost:3000` by default).
+Open `http://localhost:5173` in your browser to explore the 3D factory floor.
 
-The dashboard includes:
-- **Today**: 2D/3D interactive factory floor view, KPI tiles, live activity feed, and machine details panel
-- **Analytics**: Energy consumption and baseline analytics
-- **Savings**: Carbon emissions tracking and "What-If" energy-mix scenario explorer (`grid_mix`, `solar_heavy`, `full_renewable`, `diesel_backup`)
+### Optional: Live State Animation (Backend + Simulator)
 
-### 3. Telemetry Simulator
+To drive live machine status beacons and dashboard readings in the 3D scene:
 
-```bash
-cd simulator
-pip install -r requirements.txt
-python simulator.py
-```
-
-The simulator posts readings every 2 seconds to `http://localhost:3000/api/telemetry` and transitions `M2` through a degrading scenario (`t=60s` to `180s`) and `M3` through a failing scenario (`t=120s` to `240s`).
-
-## API & Real-Time Events
-
-### HTTP Endpoints
-
-- `GET /health` — Service health and uptime
-- `POST /api/telemetry` — Ingest a machine telemetry reading (`machine_id`, `type`, `operating_state`, `kw`, `temp`, `production_rate`, `units_produced`, `defects`, `timestamp`)
-- `GET /api/machines/snapshot` — Current snapshot of baselines, active incidents, and metrics for all machines
-- `POST /api/incidents/:machine_id/acknowledge` — Acknowledge an active incident
-- `POST /api/incidents/:machine_id/claim-fixed` — Mark an active incident as fixed to enter verification
-
-### Socket.IO Events
-
-- `snapshot` — Emitted to newly connected clients with the current state of all machines
-- `machine-update` — Batched updates emitted every 500ms containing anomaly status, incident state, financial loss metrics, carbon rate, and lifecycle events
-
-## Testing
-
-Run the Jest unit and integration test suite from the repository root:
-
-```bash
-npm test
-```
+1. Start the local server from the repository root:
+   ```bash
+   npm install
+   cp .env.example .env
+   npm start
+   ```
+2. Start the telemetry generator in another terminal:
+   ```bash
+   cd simulator
+   pip install -r requirements.txt
+   python simulator.py
+   ```
